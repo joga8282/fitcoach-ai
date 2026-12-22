@@ -1,0 +1,183 @@
+{
+  "exercise": "pushup",
+  "generated_at": "2026-12-22T07:04:28.456279+00:00",
+  "reference_samples": 66560,
+  "current_samples": 17920,
+  "current_source": "official_val_split",
+  "mean_psi": 0.0899,
+  "overall_status": "MONITOR",
+  "alert_features": [],
+  "warn_features": [
+    "left_elbow_deg",
+    "right_elbow_deg",
+    "elbow_deg_diff",
+    "wrist_shoulder_y_diff",
+    "left_hip_deg",
+    "head_tilt_deg",
+    "nose_rel_y"
+  ],
+  "features": [
+    {
+      "feature": "wrist_shoulder_y_diff",
+      "psi": 0.2415,
+      "ks_stat": 0.2131,
+      "ks_pvalue": 0.0,
+      "ref_mean": 1.018,
+      "cur_mean": 0.787,
+      "status": "WARN"
+    },
+    {
+      "feature": "right_elbow_deg",
+      "psi": 0.2112,
+      "ks_stat": 0.1696,
+      "ks_pvalue": 0.0,
+      "ref_mean": 131.692,
+      "cur_mean": 117.539,
+      "status": "WARN"
+    },
+    {
+      "feature": "nose_rel_y",
+      "psi": 0.1699,
+      "ks_stat": 0.1466,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.151,
+      "cur_mean": 0.227,
+      "status": "WARN"
+    },
+    {
+      "feature": "elbow_deg_diff",
+      "psi": 0.1438,
+      "ks_stat": 0.0949,
+      "ks_pvalue": 0.0,
+      "ref_mean": 40.259,
+      "cur_mean": 38.495,
+      "status": "WARN"
+    },
+    {
+      "feature": "left_elbow_deg",
+      "psi": 0.1367,
+      "ks_stat": 0.1203,
+      "ks_pvalue": 0.0,
+      "ref_mean": 125.232,
+      "cur_mean": 119.164,
+      "status": "WARN"
+    },
+    {
+      "feature": "head_tilt_deg",
+      "psi": 0.1251,
+      "ks_stat": 0.1357,
+      "ks_pvalue": 0.0,
+      "ref_mean": 100.43,
+      "cur_mean": 111.319,
+      "status": "WARN"
+    },
+    {
+      "feature": "left_hip_deg",
+      "psi": 0.1188,
+      "ks_stat": 0.1451,
+      "ks_pvalue": 0.0,
+      "ref_mean": 113.595,
+      "cur_mean": 124.043,
+      "status": "WARN"
+    },
+    {
+      "feature": "right_hip_deg",
+      "psi": 0.085,
+      "ks_stat": 0.1054,
+      "ks_pvalue": 0.0,
+      "ref_mean": 120.725,
+      "cur_mean": 126.899,
+      "status": "OK"
+    },
+    {
+      "feature": "shoulder_width_norm",
+      "psi": 0.0835,
+      "ks_stat": 0.0642,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.503,
+      "cur_mean": 0.341,
+      "status": "OK"
+    },
+    {
+      "feature": "shoulder_level_diff",
+      "psi": 0.0787,
+      "ks_stat": 0.1201,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.21,
+      "cur_mean": 0.165,
+      "status": "OK"
+    },
+    {
+      "feature": "back_tilt_deg",
+      "psi": 0.0644,
+      "ks_stat": 0.1068,
+      "ks_pvalue": 0.0,
+      "ref_mean": 76.215,
+      "cur_mean": 80.137,
+      "status": "OK"
+    },
+    {
+      "feature": "left_knee_deg",
+      "psi": 0.0579,
+      "ks_stat": 0.0991,
+      "ks_pvalue": 0.0,
+      "ref_mean": 102.351,
+      "cur_mean": 110.857,
+      "status": "OK"
+    },
+    {
+      "feature": "body_line_deg",
+      "psi": 0.0365,
+      "ks_stat": 0.0658,
+      "ks_pvalue": 0.0,
+      "ref_mean": 141.569,
+      "cur_mean": 135.003,
+      "status": "OK"
+    },
+    {
+      "feature": "right_knee_deg",
+      "psi": 0.0254,
+      "ks_stat": 0.0457,
+      "ks_pvalue": 0.0,
+      "ref_mean": 110.332,
+      "cur_mean": 112.919,
+      "status": "OK"
+    },
+    {
+      "feature": "hip_level_diff",
+      "psi": 0.0163,
+      "ks_stat": 0.0364,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.147,
+      "cur_mean": 0.145,
+      "status": "OK"
+    },
+    {
+      "feature": "ear_level_diff",
+      "psi": 0.0128,
+      "ks_stat": 0.0351,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.109,
+      "cur_mean": 0.096,
+      "status": "OK"
+    },
+    {
+      "feature": "nose_rel_x",
+      "psi": 0.0097,
+      "ks_stat": 0.0251,
+      "ks_pvalue": 0.0,
+      "ref_mean": -0.214,
+      "cur_mean": -0.161,
+      "status": "OK"
+    },
+    {
+      "feature": "wrist_shoulder_x_diff",
+      "psi": 0.0019,
+      "ks_stat": 0.0141,
+      "ks_pvalue": 0.007022,
+      "ref_mean": 0.442,
+      "cur_mean": 0.346,
+      "status": "OK"
+    }
+  ]
+}

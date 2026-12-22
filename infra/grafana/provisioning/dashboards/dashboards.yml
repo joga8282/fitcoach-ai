@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: FitCoach MLOps Dashboards
+    orgId: 1
+    folder: FitCoach AI
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,214 @@
+{
+  "exercise": "squat",
+  "generated_at": "2026-12-22T07:04:26.515438+00:00",
+  "reference_samples": 52260,
+  "current_samples": 8565,
+  "current_source": "official_val_split",
+  "mean_psi": 0.0386,
+  "overall_status": "MONITOR",
+  "alert_features": [],
+  "warn_features": [
+    "shoulder_width_norm",
+    "foot_ankle_y_right"
+  ],
+  "features": [
+    {
+      "feature": "shoulder_width_norm",
+      "psi": 0.1654,
+      "ks_stat": 0.1666,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.561,
+      "cur_mean": 0.528,
+      "status": "WARN"
+    },
+    {
+      "feature": "foot_ankle_y_right",
+      "psi": 0.1075,
+      "ks_stat": 0.1259,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.104,
+      "cur_mean": 0.115,
+      "status": "WARN"
+    },
+    {
+      "feature": "foot_ankle_y_left",
+      "psi": 0.0886,
+      "ks_stat": 0.1037,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.105,
+      "cur_mean": 0.114,
+      "status": "OK"
+    },
+    {
+      "feature": "hip_below_knee_norm",
+      "psi": 0.0683,
+      "ks_stat": 0.0857,
+      "ks_pvalue": 0.0,
+      "ref_mean": -0.614,
+      "cur_mean": -0.616,
+      "status": "OK"
+    },
+    {
+      "feature": "nose_rel_y",
+      "psi": 0.0546,
+      "ks_stat": 0.0728,
+      "ks_pvalue": 0.0,
+      "ref_mean": -0.292,
+      "cur_mean": -0.321,
+      "status": "OK"
+    },
+    {
+      "feature": "head_tilt_deg",
+      "psi": 0.051,
+      "ks_stat": 0.0531,
+      "ks_pvalue": 0.0,
+      "ref_mean": 41.01,
+      "cur_mean": 37.769,
+      "status": "OK"
+    },
+    {
+      "feature": "nose_rel_x",
+      "psi": 0.0444,
+      "ks_stat": 0.044,
+      "ks_pvalue": 0.0,
+      "ref_mean": -0.008,
+      "cur_mean": 0.002,
+      "status": "OK"
+    },
+    {
+      "feature": "ear_level_diff",
+      "psi": 0.0392,
+      "ks_stat": 0.0834,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.027,
+      "cur_mean": 0.022,
+      "status": "OK"
+    },
+    {
+      "feature": "ankle_level_diff",
+      "psi": 0.0312,
+      "ks_stat": 0.0746,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.078,
+      "cur_mean": 0.081,
+      "status": "OK"
+    },
+    {
+      "feature": "left_knee_deg",
+      "psi": 0.0209,
+      "ks_stat": 0.0484,
+      "ks_pvalue": 0.0,
+      "ref_mean": 152.051,
+      "cur_mean": 148.132,
+      "status": "OK"
+    },
+    {
+      "feature": "knee_ankle_width_ratio",
+      "psi": 0.0209,
+      "ks_stat": 0.0434,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.857,
+      "cur_mean": 0.864,
+      "status": "OK"
+    },
+    {
+      "feature": "right_knee_deg",
+      "psi": 0.0202,
+      "ks_stat": 0.0488,
+      "ks_pvalue": 0.0,
+      "ref_mean": 152.267,
+      "cur_mean": 148.337,
+      "status": "OK"
+    },
+    {
+      "feature": "back_tilt_deg",
+      "psi": 0.0177,
+      "ks_stat": 0.0522,
+      "ks_pvalue": 0.0,
+      "ref_mean": 9.241,
+      "cur_mean": 9.614,
+      "status": "OK"
+    },
+    {
+      "feature": "hip_level_diff",
+      "psi": 0.0167,
+      "ks_stat": 0.038,
+      "ks_pvalue": 0.0,
+      "ref_mean": 0.019,
+      "cur_mean": 0.019,
+      "status": "OK"
+    },
+    {
+      "feature": "ankle_hip_width_ratio",
+      "psi": 0.0165,
+      "ks_stat": 0.0456,
+      "ks_pvalue": 0.0,
+      "ref_mean": 1.659,
+      "cur_mean": 1.664,
+      "status": "OK"
+    },
+    {
+      "feature": "knee_foot_offset_right",
+      "psi": 0.0154,
+      "ks_stat": 0.0259,
+      "ks_pvalue": 0.000105,
+      "ref_mean": 0.025,
+      "cur_mean": 0.024,
+      "status": "OK"
+    },
+    {
+      "feature": "right_hip_deg",
+      "psi": 0.015,
+      "ks_stat": 0.0439,
+      "ks_pvalue": 0.0,
+      "ref_mean": 149.753,
+      "cur_mean": 147.326,
+      "status": "OK"
+    },
+    {
+      "feature": "knee_deg_diff",
+      "psi": 0.0137,
+      "ks_stat": 0.0396,
+      "ks_pvalue": 0.0,
+      "ref_mean": 10.629,
+      "cur_mean": 9.06,
+      "status": "OK"
+    },
+    {
+      "feature": "knee_foot_offset_left",
+      "psi": 0.0115,
+      "ks_stat": 0.0231,
+      "ks_pvalue": 0.000757,
+      "ref_mean": -0.037,
+      "cur_mean": -0.036,
+      "status": "OK"
+    },
+    {
+      "feature": "shoulder_level_diff",
+      "psi": 0.0114,
+      "ks_stat": 0.0263,
+      "ks_pvalue": 7.2e-05,
+      "ref_mean": 0.031,
+      "cur_mean": 0.029,
+      "status": "OK"
+    },
+    {
+      "feature": "knee_hip_width_ratio",
+      "psi": 0.0098,
+      "ks_stat": 0.0322,
+      "ks_pvalue": 0.0,
+      "ref_mean": 1.399,
+      "cur_mean": 1.43,
+      "status": "OK"
+    },
+    {
+      "feature": "left_hip_deg",
+      "psi": 0.0094,
+      "ks_stat": 0.024,
+      "ks_pvalue": 0.000413,
+      "ref_mean": 149.03,
+      "cur_mean": 147.555,
+      "status": "OK"
+    }
+  ]
+}

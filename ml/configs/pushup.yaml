@@ -1,0 +1,70 @@
+exercise: pushup
+aihub_exercise_name: "푸시업"
+dataset_path: ml/data/processed/pushup_aihub_features.parquet
+output_dir: ml/models
+output_meta_path: ml/models/pushup_multilabel_meta.json
+
+mlflow:
+  experiment_name: fitness-posture-pushup-aihub
+  registered_model_name: fitcoach-pushup-aihub-multilabel
+
+features:
+  - left_elbow_deg
+  - right_elbow_deg
+  - elbow_deg_diff
+  - body_line_deg
+  - wrist_shoulder_x_diff
+  - wrist_shoulder_y_diff
+  - left_hip_deg
+  - right_hip_deg
+  - left_knee_deg
+  - right_knee_deg
+  - back_tilt_deg
+  - shoulder_level_diff
+  - hip_level_diff
+  - shoulder_width_norm
+  - head_tilt_deg
+  - nose_rel_x
+  - nose_rel_y
+  - ear_level_diff
+
+lightgbm:
+  n_estimators: 350
+  learning_rate: 0.04
+  num_leaves: 31
+  max_depth: 6
+  min_child_samples: 40
+  subsample: 0.8
+  colsample_bytree: 0.8
+  reg_alpha: 0.5
+  reg_lambda: 1.0
+  random_state: 42
+  class_weight: balanced
+  verbose: -1
+
+condition_specs:
+  - condition: "가슴의 충분한 이동"
+    slug: "chest_depth"
+    code: "CHEST_DEPTH_LOW"
+    severity: "high"
+    message: "가슴이 충분히 내려가지 않았습니다. 바닥 가까이까지 천천히 내려가 주세요."
+  - condition: "고개 젖힘/숙임 여부"
+    slug: "head_neutral"
+    code: "HEAD_NOT_NEUTRAL"
+    severity: "medium"
+    message: "고개가 들리거나 처졌습니다. 척추와 일직선이 되도록 시선을 살짝 앞쪽 바닥에 두세요."
+  - condition: "손의 위치 가슴 중앙 여부"
+    slug: "hand_position"
+    code: "HAND_POSITION_OFF"
+    severity: "medium"
+    message: "손 위치가 가슴 중앙 라인에서 벗어났습니다. 어깨 아래 가슴 옆에 손을 맞춰주세요."
+  - condition: "이완시 팔꿈치 90도"
+    slug: "elbow_90"
+    code: "ELBOW_ANGLE_OFF"
+    severity: "high"
+    message: "팔꿈치 각도가 충분하지 않습니다. 내려갈 때 팔꿈치를 약 90도까지 굽혀주세요."
+  - condition: "척추의 중립"
+    slug: "spine_neutral"
+    code: "SPINE_NOT_NEUTRAL"
+    severity: "high"
+    message: "허리가 꺾이거나 엉덩이가 들렸습니다. 복부에 힘을 주고 몸을 일직선으로 유지하세요."

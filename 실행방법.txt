@@ -1,0 +1,2 @@
+VS Code 터미널에서
+>.\scripts\dev.ps1 api

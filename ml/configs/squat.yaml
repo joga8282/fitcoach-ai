@@ -1,0 +1,69 @@
+exercise: squat
+aihub_exercise_name: "바벨 스쿼트"
+dataset_path: ml/data/processed/squat_aihub_features.parquet
+output_dir: ml/models
+output_meta_path: ml/models/squat_multilabel_meta.json
+
+mlflow:
+  experiment_name: fitness-posture-squat-aihub
+  registered_model_name: fitcoach-squat-aihub-multilabel
+
+features:
+  - left_knee_deg
+  - right_knee_deg
+  - knee_deg_diff
+  - left_hip_deg
+  - right_hip_deg
+  - back_tilt_deg
+  - knee_hip_width_ratio
+  - knee_ankle_width_ratio
+  - ankle_hip_width_ratio
+  - knee_foot_offset_left
+  - knee_foot_offset_right
+  - hip_below_knee_norm
+  - shoulder_level_diff
+  - hip_level_diff
+  - ankle_level_diff
+  - shoulder_width_norm
+  - head_tilt_deg
+  - nose_rel_x
+  - nose_rel_y
+  - ear_level_diff
+  - foot_ankle_y_left
+  - foot_ankle_y_right
+
+lightgbm:
+  n_estimators: 350
+  learning_rate: 0.04
+  num_leaves: 31
+  max_depth: 6
+  min_child_samples: 40
+  subsample: 0.8
+  colsample_bytree: 0.8
+  reg_alpha: 0.5
+  reg_lambda: 1.0
+  random_state: 42
+  class_weight: balanced
+  verbose: -1
+
+condition_specs:
+  - condition: "고개 정면"
+    slug: "head_front"
+    code: "HEAD_NOT_FRONT"
+    severity: "medium"
+    message: "고개가 숙여지거나 젖혀졌습니다. 시선을 정면에 고정해 주세요."
+  - condition: "발과 무릎의 방향 일치"
+    slug: "knee_foot_align"
+    code: "KNEE_VALGUS"
+    severity: "high"
+    message: "무릎과 발끝 방향이 어긋났습니다. 무릎을 발끝 방향으로 벌려주세요."
+  - condition: "발바닥 지면 고정"
+    slug: "foot_planted"
+    code: "HEEL_LIFT"
+    severity: "high"
+    message: "발바닥(뒤꿈치)이 들렸습니다. 발 전체로 바닥을 단단히 지지해 주세요."
+  - condition: "척추의 중립"
+    slug: "spine_neutral"
+    code: "SPINE_NOT_NEUTRAL"
+    severity: "high"
+    message: "허리가 굽었거나 과하게 숙여졌습니다. 척추 중립을 유지해 주세요."

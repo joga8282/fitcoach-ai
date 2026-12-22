@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Environment & Secrets
+.env
+*.local
+
+# Data & ML Artifacts (managed by DVC / S3 / MinIO)
+ml/data/raw/*
+!ml/data/raw/.gitkeep
+ml/data/processed/*
+!ml/data/processed/.gitkeep
+ml/models/*
+!ml/models/.gitkeep
+mlruns/
+mlartifacts/
+*.db
+.uv_cache/
+backend/uploads/
+
+# Docker & Logs
+*.log
+logs/
+
+# Frontend / Mobile
+frontend/node_modules/
+frontend/.next/
+mobile/build/
+mobile/.dart_tool/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
