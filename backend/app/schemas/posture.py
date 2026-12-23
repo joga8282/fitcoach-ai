@@ -15,6 +15,7 @@ class FramePayload(BaseModel):
     exercise: Literal["squat", "pushup", "lunge"] = "squat"
     timestamp_ms: int = 0
     frame_index: int = 0
+    aspect_ratio: float = 1.0  # videoWidth / videoHeight for isotropic angle calculation
     keypoints: List[Keypoint] = Field(default_factory=list)
 
 

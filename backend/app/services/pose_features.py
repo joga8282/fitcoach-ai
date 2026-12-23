@@ -68,20 +68,29 @@ def _mid(a: Optional[Tuple[float, float]], b: Optional[Tuple[float, float]]) -> 
     return a or b
 
 
-def extract_squat_features_from_dict(raw_pts: Dict[str, Tuple[float, float]]) -> Optional[Dict[str, float]]:
+def extract_squat_features_from_dict(
+    raw_pts: Dict[str, Tuple[float, float]],
+    aspect_ratio: float = 1.0,
+) -> Optional[Dict[str, float]]:
     """
     Universal 29-feature extractor operating on {keypoint_name: (x, y)}.
-    Normalized by pelvis midpoint origin and torso length scale so AI-Hub pixel
-    coordinates and MediaPipe 0..1 coordinates live in the exact same feature space.
+    Applies aspect_ratio (videoWidth / videoHeight) to x so normalized 0..1 MediaPipe
+    coordinates become isotropic (matching AI-Hub square pixel space) before computing
+    angles and torso-length scaling.
     """
     if not raw_pts:
         return None
 
-    hip_mid_raw = _mid(raw_pts.get("left_hip"), raw_pts.get("right_hip"))
+    ar = aspect_ratio if (aspect_ratio and 0.25 <= aspect_ratio <= 4.0) else 1.0
+    iso_pts: Dict[str, Tuple[float, float]] = {
+        k: (x * ar, y) for k, (x, y) in raw_pts.items()
+    }
+
+    hip_mid_raw = _mid(iso_pts.get("left_hip"), iso_pts.get("right_hip"))
     if hip_mid_raw is None:
         return None
 
-    sh_mid_raw = _mid(raw_pts.get("left_shoulder"), raw_pts.get("right_shoulder"))
+    sh_mid_raw = _mid(iso_pts.get("left_shoulder"), iso_pts.get("right_shoulder"))
     scale = 1.0
     if sh_mid_raw is not None:
         torso = math.hypot(sh_mid_raw[0] - hip_mid_raw[0], sh_mid_raw[1] - hip_mid_raw[1])
@@ -90,7 +99,7 @@ def extract_squat_features_from_dict(raw_pts: Dict[str, Tuple[float, float]]) ->
 
     pts: Dict[str, Tuple[float, float]] = {
         k: ((x - hip_mid_raw[0]) / scale, (y - hip_mid_raw[1]) / scale)
-        for k, (x, y) in raw_pts.items()
+        for k, (x, y) in iso_pts.items()
     }
 
     def side_angle(a: str, b: str, c: str, fallback: float = 175.0) -> float:
@@ -204,12 +213,16 @@ def extract_squat_features_from_dict(raw_pts: Dict[str, Tuple[float, float]]) ->
     }
 
 
-def extract_squat_features(keypoints: List[Keypoint], min_score: float = 0.3) -> Optional[Dict[str, float]]:
+def extract_squat_features(
+    keypoints: List[Keypoint],
+    min_score: float = 0.3,
+    aspect_ratio: float = 1.0,
+) -> Optional[Dict[str, float]]:
     """Extract normalized 29 geometric & angle features from Keypoint list."""
     raw_pts: Dict[str, Tuple[float, float]] = {
         kp.name: (kp.x, kp.y) for kp in keypoints if kp.score >= min_score
     }
-    return extract_squat_features_from_dict(raw_pts)
+    return extract_squat_features_from_dict(raw_pts, aspect_ratio=aspect_ratio)
 
 
 def features_to_vector(features: Dict[str, float], feature_names: Optional[List[str]] = None) -> np.ndarray:

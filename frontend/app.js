@@ -69,6 +69,7 @@ const els = {
   enginePill: document.getElementById("enginePill"),
   exerciseSelect: document.getElementById("exerciseSelect"),
   ttsToggle: document.getElementById("ttsToggle"),
+  ttsTestBtn: document.getElementById("ttsTestBtn"),
   startCamBtn: document.getElementById("startCamBtn"),
   startDemoBtn: document.getElementById("startDemoBtn"),
   heroCamBtn: document.getElementById("heroCamBtn"),
@@ -135,6 +136,8 @@ let sessionId = null;
 let frameIndex = 0;
 let ttsEnabled = true;
 let lastSpokenAt = 0;
+let lastRepSpoken = 0;
+let preferredKoVoice = null;
 let lastSendTime = 0;
 let runningMode = null;
 let demoTimer = null;
@@ -143,6 +146,57 @@ let mediaStream = null;
 let poseLandmarker = null;
 let latestFeedback = null;
 let selectedVideoFile = null;
+
+function loadKoreanVoice() {
+  if (!("speechSynthesis" in window)) return;
+  const voices = window.speechSynthesis.getVoices() || [];
+  preferredKoVoice =
+    voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("ko") && v.name.includes("Google")) ||
+    voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("ko")) ||
+    null;
+}
+
+if ("speechSynthesis" in window) {
+  loadKoreanVoice();
+  window.speechSynthesis.addEventListener("voiceschanged", loadKoreanVoice);
+}
+
+function speakText(message, { force = false, minGapMs = 3000 } = {}) {
+  if (!ttsEnabled || !("speechSynthesis" in window)) return;
+  const synth = window.speechSynthesis;
+  const now = Date.now();
+  if (!force && now - lastSpokenAt < minGapMs) return;
+  if (!force && synth.speaking) return;
+
+  lastSpokenAt = now;
+  const doSpeak = () => {
+    try {
+      if (synth.paused) synth.resume();
+      const utter = new SpeechSynthesisUtterance(message);
+      utter.lang = "ko-KR";
+      if (preferredKoVoice) utter.voice = preferredKoVoice;
+      utter.volume = 1.0;
+      utter.rate = 1.05;
+      utter.pitch = 1.0;
+      synth.speak(utter);
+    } catch (err) {
+      console.warn("TTS speak failed:", err);
+    }
+  };
+
+  if (force && synth.speaking) {
+    // Avoid Chrome silent-drop bug by delaying speak() slightly after cancel()
+    synth.cancel();
+    setTimeout(doSpeak, 80);
+  } else {
+    doSpeak();
+  }
+}
+
+function unlockTTSOnUserGesture(message = "자세 분석을 시작합니다.") {
+  loadKoreanVoice();
+  speakText(message, { force: true, minGapMs: 0 });
+}
 
 // --- Navigation Tabs ---
 document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -200,15 +254,7 @@ function updateGaugeLabelsForExercise(ex) {
 }
 
 function speakFeedback(message) {
-  if (!ttsEnabled || !("speechSynthesis" in window)) return;
-  const now = Date.now();
-  if (now - lastSpokenAt < 3200) return;
-  lastSpokenAt = now;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(message);
-  utter.lang = "ko-KR";
-  utter.rate = 1.05;
-  window.speechSynthesis.speak(utter);
+  speakText(message, { force: false, minGapMs: 3200 });
 }
 
 function setRunningUI(active) {
@@ -259,7 +305,7 @@ async function openSessionWebSocket() {
   });
 }
 
-function sendKeypoints(keypoints) {
+function sendKeypoints(keypoints, aspectRatio = 1.0) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   frameIndex += 1;
   lastSendTime = performance.now();
@@ -269,6 +315,7 @@ function sendKeypoints(keypoints) {
       exercise: els.exerciseSelect.value,
       timestamp_ms: Date.now(),
       frame_index: frameIndex,
+      aspect_ratio: aspectRatio,
       keypoints,
     })
   );
@@ -282,7 +329,12 @@ function updateGauge(valEl, barEl, value, suffix, percent, isWarn) {
 }
 
 function renderFeedback(fb) {
-  els.repCount.textContent = String(fb.rep_count ?? 0);
+  const reps = fb.rep_count ?? 0;
+  els.repCount.textContent = String(reps);
+  if (reps > lastRepSpoken) {
+    lastRepSpoken = reps;
+    speakText(`${reps}회`, { force: false, minGapMs: 900 });
+  }
   els.phaseBadge.textContent = PHASE_LABELS[fb.phase] || fb.phase;
   els.confidenceText.textContent = `신뢰도 ${Math.round((fb.confidence || 0) * 100)}% · ${fb.engine.toUpperCase()}`;
 
@@ -411,6 +463,9 @@ function landmarksToKeypoints(lm) {
 }
 
 async function startCameraMode() {
+  // Unlock TTS synchronously inside user click gesture (required by Chrome / iOS Safari)
+  unlockTTSOnUserGesture("카메라 자세 분석을 시작합니다.");
+  lastRepSpoken = 0;
   try {
     setRunningUI(true);
     runningMode = "camera";
@@ -419,24 +474,38 @@ async function startCameraMode() {
     await initMediaPipe();
 
     mediaStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 600 } },
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false,
     });
     els.webcam.srcObject = mediaStream;
     els.webcam.classList.remove("hidden");
     await els.webcam.play();
 
+    // Match canvas resolution 1:1 with real webcam video so skeleton aligns accurately
+    if (els.webcam.videoWidth > 0 && els.webcam.videoHeight > 0) {
+      els.canvas.width = els.webcam.videoWidth;
+      els.canvas.height = els.webcam.videoHeight;
+    }
+
     let lastSent = 0;
     const loop = (now) => {
       if (runningMode !== "camera") return;
       if (els.webcam.readyState >= 2) {
+        if (els.webcam.videoWidth > 0 && els.canvas.width !== els.webcam.videoWidth) {
+          els.canvas.width = els.webcam.videoWidth;
+          els.canvas.height = els.webcam.videoHeight;
+        }
         const result = poseLandmarker.detectForVideo(els.webcam, now);
         if (result.landmarks && result.landmarks.length > 0) {
           const keypoints = landmarksToKeypoints(result.landmarks[0]);
           drawSkeleton(keypoints, true, false);
           if (now - lastSent > 65) {
             lastSent = now;
-            sendKeypoints(keypoints);
+            const ar =
+              els.webcam.videoWidth && els.webcam.videoHeight
+                ? els.webcam.videoWidth / els.webcam.videoHeight
+                : 1.0;
+            sendKeypoints(keypoints, ar);
           }
         }
       }
@@ -531,6 +600,10 @@ function buildDemoKeypoints(tick, exercise) {
 }
 
 async function startDemoMode() {
+  unlockTTSOnUserGesture("데모 시뮬레이션을 시작합니다.");
+  lastRepSpoken = 0;
+  els.canvas.width = 960;
+  els.canvas.height = 600;
   setRunningUI(true);
   runningMode = "demo";
   els.webcam.classList.add("hidden");
@@ -541,7 +614,7 @@ async function startDemoMode() {
     if (runningMode !== "demo") return;
     const keypoints = buildDemoKeypoints(tick, els.exerciseSelect.value);
     drawSkeleton(keypoints, false, true);
-    sendKeypoints(keypoints);
+    sendKeypoints(keypoints, 1.0);
     tick += 1;
   }, 85);
 }
@@ -640,10 +713,12 @@ async function analyzeUploadedVideo() {
       const result = poseLandmarker.detectForVideo(vid, performance.now());
       if (result.landmarks && result.landmarks.length > 0) {
         idx += 1;
+        const vidAr = vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 1.0;
         frames.push({
           frame_index: idx,
           timestamp_ms: tsMs,
           exercise,
+          aspect_ratio: vidAr,
           keypoints: landmarksToKeypoints(result.landmarks[0]),
         });
       }
@@ -741,6 +816,14 @@ els.exerciseSelect.addEventListener("change", fetchActiveModel);
 els.ttsToggle.addEventListener("click", () => {
   ttsEnabled = !ttsEnabled;
   els.ttsToggle.textContent = ttsEnabled ? "음성 안내 켜짐" : "음성 안내 꺼짐";
+  if (ttsEnabled) {
+    unlockTTSOnUserGesture("음성 안내가 켜졌습니다.");
+  }
+});
+els.ttsTestBtn.addEventListener("click", () => {
+  ttsEnabled = true;
+  els.ttsToggle.textContent = "음성 안내 켜짐";
+  unlockTTSOnUserGesture("음성 안내 테스트입니다. 좋은 자세로 스쿼트를 시작해 주세요.");
 });
 els.startCamBtn.addEventListener("click", startCameraMode);
 els.heroCamBtn.addEventListener("click", startCameraMode);

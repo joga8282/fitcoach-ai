@@ -213,6 +213,42 @@ class FitCoachAPITest(unittest.TestCase):
         self.assertEqual(dash_res.status_code, 200)
         self.assertGreaterEqual(dash_res.json()["total_sessions"], 1)
 
+    def test_clean_16_9_webcam_squat_has_no_false_alarm(self) -> None:
+        create_res = self.client.post(
+            "/api/v1/sessions", json={"user_id": "cam_tester", "exercise": "squat"}
+        )
+        sid = create_res.json()["session_id"]
+
+        # Clean 16:9 webcam squat bottom (good knees aligned over ankles, upright spine)
+        clean_bottom_16_9 = [
+            {"name": "nose", "x": 0.50, "y": 0.27, "score": 0.99},
+            {"name": "left_ear", "x": 0.48, "y": 0.27, "score": 0.99},
+            {"name": "right_ear", "x": 0.52, "y": 0.27, "score": 0.99},
+            {"name": "left_shoulder", "x": 0.44, "y": 0.36, "score": 0.99},
+            {"name": "right_shoulder", "x": 0.56, "y": 0.36, "score": 0.99},
+            {"name": "left_hip", "x": 0.45, "y": 0.62, "score": 0.99},
+            {"name": "right_hip", "x": 0.55, "y": 0.62, "score": 0.99},
+            {"name": "left_knee", "x": 0.43, "y": 0.65, "score": 0.99},
+            {"name": "right_knee", "x": 0.57, "y": 0.65, "score": 0.99},
+            {"name": "left_ankle", "x": 0.43, "y": 0.88, "score": 0.99},
+            {"name": "right_ankle", "x": 0.57, "y": 0.88, "score": 0.99},
+            {"name": "left_foot", "x": 0.42, "y": 0.91, "score": 0.99},
+            {"name": "right_foot", "x": 0.58, "y": 0.91, "score": 0.99},
+        ]
+        with self.client.websocket_connect(f"/ws/v1/analyze/{sid}") as ws:
+            for i in range(1, 6):
+                ws.send_json(
+                    {
+                        "frame_index": i,
+                        "exercise": "squat",
+                        "aspect_ratio": 16.0 / 9.0,
+                        "keypoints": clean_bottom_16_9,
+                    }
+                )
+                fb = ws.receive_json()
+            self.assertTrue(fb["is_correct"], f"Unexpected false-positive errors: {fb['errors']}")
+            self.assertEqual(fb["errors"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
