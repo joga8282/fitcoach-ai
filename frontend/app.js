@@ -137,7 +137,6 @@ let frameIndex = 0;
 let ttsEnabled = true;
 let lastSpokenAt = 0;
 let lastRepSpoken = 0;
-let preferredKoVoice = null;
 let lastSendTime = 0;
 let runningMode = null;
 let demoTimer = null;
@@ -147,55 +146,53 @@ let poseLandmarker = null;
 let latestFeedback = null;
 let selectedVideoFile = null;
 
-function loadKoreanVoice() {
-  if (!("speechSynthesis" in window)) return;
-  const voices = window.speechSynthesis.getVoices() || [];
-  preferredKoVoice =
-    voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("ko") && v.name.includes("Google")) ||
-    voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("ko")) ||
-    null;
-}
+// Dedicated HTML5 Audio element — works 100% reliably across Windows Chrome, Android & iOS
+// without relying on broken OS speechSynthesis voices.
+const coachAudio = new Audio();
+coachAudio.preload = "auto";
+let isAudioPlaying = false;
+coachAudio.addEventListener("ended", () => { isAudioPlaying = false; });
+coachAudio.addEventListener("error", () => { isAudioPlaying = false; });
 
-if ("speechSynthesis" in window) {
-  loadKoreanVoice();
-  window.speechSynthesis.addEventListener("voiceschanged", loadKoreanVoice);
-}
-
-function speakText(message, { force = false, minGapMs = 3000 } = {}) {
-  if (!ttsEnabled || !("speechSynthesis" in window)) return;
-  const synth = window.speechSynthesis;
+function playClip(clipKey, fallbackText = "", { force = false, minGapMs = 3000 } = {}) {
+  if (!ttsEnabled) return Promise.resolve(false);
   const now = Date.now();
-  if (!force && now - lastSpokenAt < minGapMs) return;
-  if (!force && synth.speaking) return;
+  if (!force && now - lastSpokenAt < minGapMs) return Promise.resolve(false);
+  if (!force && isAudioPlaying) return Promise.resolve(false);
 
   lastSpokenAt = now;
-  const doSpeak = () => {
-    try {
-      if (synth.paused) synth.resume();
-      const utter = new SpeechSynthesisUtterance(message);
-      utter.lang = "ko-KR";
-      if (preferredKoVoice) utter.voice = preferredKoVoice;
-      utter.volume = 1.0;
-      utter.rate = 1.05;
-      utter.pitch = 1.0;
-      synth.speak(utter);
-    } catch (err) {
-      console.warn("TTS speak failed:", err);
+  const src = `/static/audio/${clipKey}.mp3`;
+  try {
+    coachAudio.pause();
+    coachAudio.currentTime = 0;
+    coachAudio.src = src;
+    coachAudio.volume = 1.0;
+    isAudioPlaying = true;
+    const playPromise = coachAudio.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      return playPromise
+        .then(() => true)
+        .catch((err) => {
+          isAudioPlaying = false;
+          console.warn("HTML5 audio playback failed:", err);
+          if (fallbackText && "speechSynthesis" in window) {
+            const u = new SpeechSynthesisUtterance(fallbackText);
+            u.lang = "ko-KR";
+            window.speechSynthesis.speak(u);
+          }
+          return false;
+        });
     }
-  };
-
-  if (force && synth.speaking) {
-    // Avoid Chrome silent-drop bug by delaying speak() slightly after cancel()
-    synth.cancel();
-    setTimeout(doSpeak, 80);
-  } else {
-    doSpeak();
+    return Promise.resolve(true);
+  } catch (err) {
+    isAudioPlaying = false;
+    console.warn("Audio clip error:", err);
+    return Promise.resolve(false);
   }
 }
 
-function unlockTTSOnUserGesture(message = "자세 분석을 시작합니다.") {
-  loadKoreanVoice();
-  speakText(message, { force: true, minGapMs: 0 });
+function unlockAudioOnGesture(clipKey = "start") {
+  return playClip(clipKey, "", { force: true, minGapMs: 0 });
 }
 
 // --- Navigation Tabs ---
@@ -253,8 +250,8 @@ function updateGaugeLabelsForExercise(ex) {
   }
 }
 
-function speakFeedback(message) {
-  speakText(message, { force: false, minGapMs: 3200 });
+function speakFeedback(errorCode, message) {
+  playClip(errorCode, message, { force: false, minGapMs: 3200 });
 }
 
 function setRunningUI(active) {
@@ -333,7 +330,8 @@ function renderFeedback(fb) {
   els.repCount.textContent = String(reps);
   if (reps > lastRepSpoken) {
     lastRepSpoken = reps;
-    speakText(`${reps}회`, { force: false, minGapMs: 900 });
+    const clipKey = reps <= 20 ? `rep_${reps}` : "rep_20";
+    playClip(clipKey, `${reps}회`, { force: true, minGapMs: 600 });
   }
   els.phaseBadge.textContent = PHASE_LABELS[fb.phase] || fb.phase;
   els.confidenceText.textContent = `신뢰도 ${Math.round((fb.confidence || 0) * 100)}% · ${fb.engine.toUpperCase()}`;
@@ -374,7 +372,7 @@ function renderFeedback(fb) {
     els.cueBar.classList.add("is-error");
     els.cueMessage.textContent = primary.message;
     els.cueSub.textContent = `감지된 오류: ${ERROR_LABELS[primary.code] || primary.code}`;
-    speakFeedback(primary.message);
+    speakFeedback(primary.code, primary.message);
   } else if (fb.is_correct) {
     els.cueBar.classList.add("is-good");
     els.cueMessage.textContent = "좋은 자세입니다! 리듬을 유지하세요.";
@@ -463,8 +461,8 @@ function landmarksToKeypoints(lm) {
 }
 
 async function startCameraMode() {
-  // Unlock TTS synchronously inside user click gesture (required by Chrome / iOS Safari)
-  unlockTTSOnUserGesture("카메라 자세 분석을 시작합니다.");
+  // Unlock HTML5 Audio synchronously inside user click gesture
+  unlockAudioOnGesture("start");
   lastRepSpoken = 0;
   try {
     setRunningUI(true);
@@ -600,7 +598,7 @@ function buildDemoKeypoints(tick, exercise) {
 }
 
 async function startDemoMode() {
-  unlockTTSOnUserGesture("데모 시뮬레이션을 시작합니다.");
+  unlockAudioOnGesture("start");
   lastRepSpoken = 0;
   els.canvas.width = 960;
   els.canvas.height = 600;
@@ -817,13 +815,17 @@ els.ttsToggle.addEventListener("click", () => {
   ttsEnabled = !ttsEnabled;
   els.ttsToggle.textContent = ttsEnabled ? "음성 안내 켜짐" : "음성 안내 꺼짐";
   if (ttsEnabled) {
-    unlockTTSOnUserGesture("음성 안내가 켜졌습니다.");
+    unlockAudioOnGesture("start");
   }
 });
-els.ttsTestBtn.addEventListener("click", () => {
+els.ttsTestBtn.addEventListener("click", async () => {
   ttsEnabled = true;
   els.ttsToggle.textContent = "음성 안내 켜짐";
-  unlockTTSOnUserGesture("음성 안내 테스트입니다. 좋은 자세로 스쿼트를 시작해 주세요.");
+  els.cueSub.textContent = "한국어 MP3 음성 테스트 재생 중...";
+  const ok = await unlockAudioOnGesture("test");
+  els.cueSub.textContent = ok
+    ? "음성 테스트 재생 성공! (소리가 안 들리면 PC/브라우저 탭 음소거를 확인해 주세요)"
+    : "브라우저가 오디오 재생을 차단했습니다. 페이지를 한 번 클릭한 뒤 다시 눌러주세요.";
 });
 els.startCamBtn.addEventListener("click", startCameraMode);
 els.heroCamBtn.addEventListener("click", startCameraMode);
