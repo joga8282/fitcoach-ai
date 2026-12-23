@@ -41,6 +41,27 @@ ALL_POSTURE_FEATURE_NAMES: List[str] = SQUAT_FEATURE_NAMES + [
     "hip_knee_y_diff_lr",
 ]
 
+# 17 standard joints in anatomical order matching Skeleton2DCNN (4, 17, 16)
+STANDARD_JOINTS_17: List[str] = [
+    "nose",
+    "left_ear",
+    "right_ear",
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle",
+    "left_foot",
+    "right_foot",
+]
+
 
 def _angle_deg(a: Tuple[float, float], b: Tuple[float, float], c: Tuple[float, float]) -> float:
     ba = np.array([a[0] - b[0], a[1] - b[1]], dtype=np.float64)
@@ -229,3 +250,38 @@ def features_to_vector(features: Dict[str, float], feature_names: Optional[List[
     """Convert feature dict to fixed-order float32 array for ONNX inference."""
     names = feature_names or SQUAT_FEATURE_NAMES
     return np.array([[features[name] for name in names]], dtype=np.float32)
+
+
+def extract_normalized_joint_map_17(
+    keypoints: List[Keypoint],
+    min_score: float = 0.3,
+    aspect_ratio: float = 1.0,
+    joint_order: Optional[List[str]] = None,
+) -> Optional[np.ndarray]:
+    """
+    Build (17, 2) pelvis-centered, torso-scaled isotropic 2D joint array for Skeleton2DCNN.
+    Matches ml/src/train_2d_cnn.py::_normalize_frame_joints identically.
+    """
+    ar = aspect_ratio if (aspect_ratio and 0.25 <= aspect_ratio <= 4.0) else 1.0
+    iso_pts: Dict[str, Tuple[float, float]] = {
+        kp.name: (kp.x * ar, kp.y) for kp in keypoints if kp.score >= min_score
+    }
+    hip_mid = _mid(iso_pts.get("left_hip"), iso_pts.get("right_hip"))
+    if hip_mid is None:
+        return None
+
+    sh_mid = _mid(iso_pts.get("left_shoulder"), iso_pts.get("right_shoulder"))
+    scale = 1.0
+    if sh_mid is not None:
+        torso = math.hypot(sh_mid[0] - hip_mid[0], sh_mid[1] - hip_mid[1])
+        if torso > 1e-4:
+            scale = torso
+
+    order = joint_order or STANDARD_JOINTS_17
+    arr = np.zeros((len(order), 2), dtype=np.float32)
+    for j_idx, name in enumerate(order):
+        p = iso_pts.get(name)
+        if p is not None:
+            arr[j_idx, 0] = (p[0] - hip_mid[0]) / scale
+            arr[j_idx, 1] = (p[1] - hip_mid[1]) / scale
+    return arr

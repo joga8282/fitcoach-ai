@@ -11,6 +11,8 @@ from app.core.config import settings
 from app.schemas.posture import FrameFeedback, FramePayload, PostureError
 from app.services.pose_features import (
     SQUAT_FEATURE_NAMES,
+    STANDARD_JOINTS_17,
+    extract_normalized_joint_map_17,
     extract_squat_features,
     features_to_vector,
 )
@@ -36,6 +38,7 @@ class SessionState:
     reached_bottom: bool = False
     prob_history: Dict[str, Deque[float]] = field(default_factory=dict)
     feature_history: Dict[str, Deque[np.ndarray]] = field(default_factory=dict)
+    joint2d_history: Dict[str, Deque[np.ndarray]] = field(default_factory=dict)
 
 
 @dataclass
@@ -50,6 +53,8 @@ class ConditionModelEntry:
     input_name: str
     cnn_weight: float = 0.0
     cnn_index: int = -1
+    cnn2d_weight: float = 0.0
+    cnn2d_index: int = -1
 
 
 @dataclass
@@ -57,6 +62,16 @@ class SequenceModelEntry:
     session: object
     input_name: str
     seq_len: int
+    norm_mean: np.ndarray
+    norm_std: np.ndarray
+
+
+@dataclass
+class Cnn2DModelEntry:
+    session: object
+    input_name: str
+    seq_len: int
+    joints: List[str]
     norm_mean: np.ndarray
     norm_std: np.ndarray
 
@@ -70,6 +85,7 @@ class ExerciseModelBundle:
     condition_models: List[ConditionModelEntry]
     meta: Dict
     seq_model: Optional[SequenceModelEntry] = None
+    cnn2d_model: Optional[Cnn2DModelEntry] = None
 
 
 class PostureAnalyzer:
@@ -98,7 +114,7 @@ class PostureAnalyzer:
             return None
         try:
             meta = json.loads(manifest_path.read_text(encoding="utf-8"))
-            valid_types = ("multilabel_lightgbm_onnx", "hybrid_lgbm_1dcnn_onnx")
+            valid_types = ("multilabel_lightgbm_onnx", "hybrid_lgbm_1dcnn_onnx", "hybrid_lgbm_2dcnn_onnx")
             if meta.get("model_type") not in valid_types or not meta.get("conditions"):
                 return None
 
@@ -120,6 +136,8 @@ class PostureAnalyzer:
                         input_name=sess.get_inputs()[0].name,
                         cnn_weight=float(cond.get("cnn_weight", 0.0)),
                         cnn_index=int(cond.get("cnn_index", idx)),
+                        cnn2d_weight=float(cond.get("cnn2d_weight", 0.0)),
+                        cnn2d_index=int(cond.get("cnn2d_index", idx)),
                     )
                 )
 
@@ -137,8 +155,29 @@ class PostureAnalyzer:
                         norm_std=np.array(seq_cfg["norm_std"], dtype=np.float32).reshape(1, -1, 1),
                     )
 
+            cnn2d_entry: Optional[Cnn2DModelEntry] = None
+            c2d_cfg = meta.get("cnn2d_model")
+            if isinstance(c2d_cfg, dict) and c2d_cfg.get("onnx_file"):
+                c2d_onnx = manifest_path.parent / c2d_cfg["onnx_file"]
+                if c2d_onnx.exists():
+                    c2d_sess = ort.InferenceSession(str(c2d_onnx), providers=["CPUExecutionProvider"])
+                    cnn2d_entry = Cnn2DModelEntry(
+                        session=c2d_sess,
+                        input_name=c2d_sess.get_inputs()[0].name,
+                        seq_len=int(c2d_cfg.get("seq_len", 16)),
+                        joints=list(c2d_cfg.get("joints", STANDARD_JOINTS_17)),
+                        norm_mean=np.array(c2d_cfg["norm_mean"], dtype=np.float32).reshape(1, 4, 1, 1),
+                        norm_std=np.array(c2d_cfg["norm_std"], dtype=np.float32).reshape(1, 4, 1, 1),
+                    )
+
             ex = str(meta.get("exercise", manifest_path.stem.split("_")[0]))
-            effective_type = "hybrid_lgbm_1dcnn_onnx" if seq_entry is not None else "multilabel_lightgbm_onnx"
+            if cnn2d_entry is not None:
+                effective_type = "hybrid_lgbm_2dcnn_onnx"
+            elif seq_entry is not None:
+                effective_type = "hybrid_lgbm_1dcnn_onnx"
+            else:
+                effective_type = "multilabel_lightgbm_onnx"
+
             bundle_meta = {
                 "engine": "onnx",
                 "model_type": effective_type,
@@ -151,7 +190,7 @@ class PostureAnalyzer:
                     {
                         "condition": c["condition"],
                         "code": c["code"],
-                        "cnn_weight": c.get("cnn_weight", 0.0),
+                        "cnn2d_weight": c.get("cnn2d_weight", 0.0),
                         "val_clip_f1": c.get("metrics", {}).get("val_clip_f1"),
                     }
                     for c in meta["conditions"]
@@ -167,6 +206,7 @@ class PostureAnalyzer:
                 condition_models=loaded_entries,
                 meta=bundle_meta,
                 seq_model=seq_entry,
+                cnn2d_model=cnn2d_entry,
             )
         except Exception as exc:
             logger.warning("Failed to load multi-label manifest %s: %s", manifest_path, exc)
@@ -311,6 +351,7 @@ class PostureAnalyzer:
         features: Dict[str, float],
         visible_names: set,
         state: SessionState,
+        joint_map_17: Optional[np.ndarray] = None,
     ) -> Tuple[bool, float, List[PostureError]]:
         vec = features_to_vector(features, bundle.feature_names)
         angles = {
@@ -326,20 +367,41 @@ class PostureAnalyzer:
         errors: List[PostureError] = []
         confidences: List[float] = []
 
-        # Run 16-frame Temporal 1D-CNN ONNX if bundled and at least 4 frames are buffered
+        # 1. Run 2D-CNN (4x17x16 raw skeleton spatio-temporal map) if promoted
+        cnn2d_probs: Optional[np.ndarray] = None
+        if bundle.cnn2d_model is not None and joint_map_17 is not None:
+            jhist = state.joint2d_history.setdefault(
+                bundle.exercise, deque(maxlen=bundle.cnn2d_model.seq_len)
+            )
+            jhist.append(joint_map_17)
+            if len(jhist) >= 4:
+                seq = np.stack(list(jhist), axis=0).astype(np.float32)  # (L, 17, 2)
+                if len(seq) != bundle.cnn2d_model.seq_len:
+                    sidx = np.linspace(0, len(seq) - 1, bundle.cnn2d_model.seq_len).round().astype(int)
+                    seq = seq[sidx]
+                vel = np.diff(seq, axis=0, prepend=seq[:1])
+                img2d = np.stack(
+                    [seq[:, :, 0].T, seq[:, :, 1].T, vel[:, :, 0].T, vel[:, :, 1].T],
+                    axis=0,
+                )[np.newaxis, :, :, :]  # (1, 4, 17, 16)
+                img2d = ((img2d - bundle.cnn2d_model.norm_mean) / bundle.cnn2d_model.norm_std).astype(np.float32)
+                logits2d = bundle.cnn2d_model.session.run(None, {bundle.cnn2d_model.input_name: img2d})[0][0]
+                cnn2d_probs = 1.0 / (1.0 + np.exp(-np.clip(logits2d, -30.0, 30.0)))
+
+        # 2. Fallback 1D-CNN (16-frame feature sequence) if no 2D-CNN
         cnn_probs: Optional[np.ndarray] = None
-        if bundle.seq_model is not None:
+        if cnn2d_probs is None and bundle.seq_model is not None:
             fhist = state.feature_history.setdefault(
                 bundle.exercise, deque(maxlen=bundle.seq_model.seq_len)
             )
             fhist.append(vec[0].copy())
             if len(fhist) >= 4:
-                arr = np.stack(list(fhist), axis=0).astype(np.float32)  # (L, F)
+                arr = np.stack(list(fhist), axis=0).astype(np.float32)
                 if len(arr) != bundle.seq_model.seq_len:
                     sidx = np.linspace(0, len(arr) - 1, bundle.seq_model.seq_len).round().astype(int)
                     arr = arr[sidx]
                 delta = np.diff(arr, axis=0, prepend=arr[:1])
-                seq_x = np.concatenate([arr, delta], axis=1).T[np.newaxis, :, :]  # (1, 2*F, T)
+                seq_x = np.concatenate([arr, delta], axis=1).T[np.newaxis, :, :]
                 seq_x = ((seq_x - bundle.seq_model.norm_mean) / bundle.seq_model.norm_std).astype(np.float32)
                 logits = bundle.seq_model.session.run(None, {bundle.seq_model.input_name: seq_x})[0][0]
                 cnn_probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
@@ -348,8 +410,12 @@ class PostureAnalyzer:
             outputs = entry.session.run(None, {entry.input_name: vec})
             lgbm_prob_ok = self._extract_prob_positive(outputs)
 
-            # Soft-voting blend between LightGBM (single-frame) and 1D-CNN (16-frame temporal)
-            if cnn_probs is not None and entry.cnn_weight > 0.0 and 0 <= entry.cnn_index < len(cnn_probs):
+            if cnn2d_probs is not None and entry.cnn2d_weight > 0.0 and 0 <= entry.cnn2d_index < len(cnn2d_probs):
+                raw_prob_ok = float(
+                    entry.cnn2d_weight * float(cnn2d_probs[entry.cnn2d_index])
+                    + (1.0 - entry.cnn2d_weight) * lgbm_prob_ok
+                )
+            elif cnn_probs is not None and entry.cnn_weight > 0.0 and 0 <= entry.cnn_index < len(cnn_probs):
                 raw_prob_ok = float(
                     entry.cnn_weight * float(cnn_probs[entry.cnn_index])
                     + (1.0 - entry.cnn_weight) * lgbm_prob_ok
@@ -478,7 +544,18 @@ class PostureAnalyzer:
         engine: Literal["onnx", "rule_fallback"] = "rule_fallback"
         if bundle is not None:
             engine = "onnx"
-            is_correct, confidence, errors = self._infer_bundle(bundle, features, visible_names, state)
+            jmap = (
+                extract_normalized_joint_map_17(
+                    payload.keypoints,
+                    aspect_ratio=payload.aspect_ratio,
+                    joint_order=bundle.cnn2d_model.joints,
+                )
+                if bundle.cnn2d_model is not None
+                else None
+            )
+            is_correct, confidence, errors = self._infer_bundle(
+                bundle, features, visible_names, state, joint_map_17=jmap
+            )
         elif self.single_onnx_session is not None and exercise == "squat":
             engine = "onnx"
             inp_name = self.single_onnx_session.get_inputs()[0].name

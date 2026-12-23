@@ -1,0 +1,33 @@
+{
+  "exercise": "squat",
+  "model": "PyTorch_2DCNN_SkeletonMap",
+  "input_shape": [
+    4,
+    17,
+    16
+  ],
+  "mean_val_clip_f1": 0.9083,
+  "mean_val_clip_auc": 0.9652,
+  "conditions": {
+    "고개 정면": {
+      "clip_f1": 0.8927,
+      "clip_acc": 0.8929,
+      "clip_auc": 0.9566
+    },
+    "발과 무릎의 방향 일치": {
+      "clip_f1": 0.9375,
+      "clip_acc": 0.9375,
+      "clip_auc": 0.977
+    },
+    "발바닥 지면 고정": {
+      "clip_f1": 0.9464,
+      "clip_acc": 0.9464,
+      "clip_auc": 0.9888
+    },
+    "척추의 중립": {
+      "clip_f1": 0.8567,
+      "clip_acc": 0.8571,
+      "clip_auc": 0.9385
+    }
+  }
+}

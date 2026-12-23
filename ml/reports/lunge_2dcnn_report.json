@@ -1,0 +1,38 @@
+{
+  "exercise": "lunge",
+  "model": "PyTorch_2DCNN_SkeletonMap",
+  "input_shape": [
+    4,
+    17,
+    16
+  ],
+  "mean_val_clip_f1": 0.8867,
+  "mean_val_clip_auc": 0.9255,
+  "conditions": {
+    "앞다리 무릎 각도 90도": {
+      "clip_f1": 0.959,
+      "clip_acc": 0.9686,
+      "clip_auc": 0.9697
+    },
+    "뒤다리 무릎 각도 90도": {
+      "clip_f1": 0.9166,
+      "clip_acc": 0.9327,
+      "clip_auc": 0.943
+    },
+    "몸통 발 무릎 방향 일치여부": {
+      "clip_f1": 0.7993,
+      "clip_acc": 0.9013,
+      "clip_auc": 0.8844
+    },
+    "상체의 과조한 숙임/젖힘 여부": {
+      "clip_f1": 0.9446,
+      "clip_acc": 0.9507,
+      "clip_auc": 0.9456
+    },
+    "척추의 중립": {
+      "clip_f1": 0.8137,
+      "clip_acc": 0.8475,
+      "clip_auc": 0.8848
+    }
+  }
+}

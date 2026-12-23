@@ -1,0 +1,38 @@
+{
+  "exercise": "pushup",
+  "model": "PyTorch_2DCNN_SkeletonMap",
+  "input_shape": [
+    4,
+    17,
+    16
+  ],
+  "mean_val_clip_f1": 0.7549,
+  "mean_val_clip_auc": 0.8791,
+  "conditions": {
+    "가슴의 충분한 이동": {
+      "clip_f1": 0.8159,
+      "clip_acc": 0.817,
+      "clip_auc": 0.874
+    },
+    "고개 젖힘/숙임 여부": {
+      "clip_f1": 0.7568,
+      "clip_acc": 0.7634,
+      "clip_auc": 0.9169
+    },
+    "손의 위치 가슴 중앙 여부": {
+      "clip_f1": 0.8081,
+      "clip_acc": 0.8125,
+      "clip_auc": 0.9232
+    },
+    "이완시 팔꿈치 90도": {
+      "clip_f1": 0.746,
+      "clip_acc": 0.7545,
+      "clip_auc": 0.8469
+    },
+    "척추의 중립": {
+      "clip_f1": 0.648,
+      "clip_acc": 0.6741,
+      "clip_auc": 0.8343
+    }
+  }
+}

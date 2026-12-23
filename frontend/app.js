@@ -215,10 +215,11 @@ async function fetchActiveModel() {
   try {
     const res = await fetch(`/api/v1/mlops/models/active?exercise=${encodeURIComponent(ex)}`);
     const data = await res.json();
-    const isHybrid = data.model_type === "hybrid_lgbm_1dcnn_onnx";
+    const is2D = data.model_type === "hybrid_lgbm_2dcnn_onnx";
+    const isHybrid = is2D || data.model_type === "hybrid_lgbm_1dcnn_onnx";
     const isMulti = isHybrid || data.model_type === "multilabel_lightgbm_onnx";
     const f1Pct = ((data.summary_metrics?.mean_val_clip_f1 || 0) * 100).toFixed(1);
-    const engineTag = isHybrid ? "하이브리드 앙상블" : "AI-Hub #231 ONNX";
+    const engineTag = is2D ? "2D-CNN 앙상블" : isHybrid ? "1D-CNN 앙상블" : "AI-Hub #231 ONNX";
     const label = isMulti
       ? `${engineTag} · ${data.aihub_exercise_name || ex} (${data.conditions?.length || 4}조건 · F1 ${f1Pct}%)`
       : data.engine === "onnx"
