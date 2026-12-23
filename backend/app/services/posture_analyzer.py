@@ -35,6 +35,7 @@ class SessionState:
     error_counts: Dict[str, int] = field(default_factory=dict)
     reached_bottom: bool = False
     prob_history: Dict[str, Deque[float]] = field(default_factory=dict)
+    feature_history: Dict[str, Deque[np.ndarray]] = field(default_factory=dict)
 
 
 @dataclass
@@ -47,6 +48,17 @@ class ConditionModelEntry:
     threshold: float
     session: object
     input_name: str
+    cnn_weight: float = 0.0
+    cnn_index: int = -1
+
+
+@dataclass
+class SequenceModelEntry:
+    session: object
+    input_name: str
+    seq_len: int
+    norm_mean: np.ndarray
+    norm_std: np.ndarray
 
 
 @dataclass
@@ -57,6 +69,7 @@ class ExerciseModelBundle:
     feature_names: List[str]
     condition_models: List[ConditionModelEntry]
     meta: Dict
+    seq_model: Optional[SequenceModelEntry] = None
 
 
 class PostureAnalyzer:
@@ -85,11 +98,12 @@ class PostureAnalyzer:
             return None
         try:
             meta = json.loads(manifest_path.read_text(encoding="utf-8"))
-            if meta.get("model_type") != "multilabel_lightgbm_onnx" or not meta.get("conditions"):
+            valid_types = ("multilabel_lightgbm_onnx", "hybrid_lgbm_1dcnn_onnx")
+            if meta.get("model_type") not in valid_types or not meta.get("conditions"):
                 return None
 
             loaded_entries: List[ConditionModelEntry] = []
-            for cond in meta["conditions"]:
+            for idx, cond in enumerate(meta["conditions"]):
                 onnx_file = manifest_path.parent / cond["onnx_file"]
                 if not onnx_file.exists():
                     raise FileNotFoundError(f"Missing condition ONNX file: {onnx_file}")
@@ -104,13 +118,30 @@ class PostureAnalyzer:
                         threshold=float(cond.get("threshold", 0.5)),
                         session=sess,
                         input_name=sess.get_inputs()[0].name,
+                        cnn_weight=float(cond.get("cnn_weight", 0.0)),
+                        cnn_index=int(cond.get("cnn_index", idx)),
                     )
                 )
 
+            seq_entry: Optional[SequenceModelEntry] = None
+            seq_cfg = meta.get("sequence_model")
+            if isinstance(seq_cfg, dict) and seq_cfg.get("onnx_file"):
+                seq_onnx = manifest_path.parent / seq_cfg["onnx_file"]
+                if seq_onnx.exists():
+                    seq_sess = ort.InferenceSession(str(seq_onnx), providers=["CPUExecutionProvider"])
+                    seq_entry = SequenceModelEntry(
+                        session=seq_sess,
+                        input_name=seq_sess.get_inputs()[0].name,
+                        seq_len=int(seq_cfg.get("seq_len", 16)),
+                        norm_mean=np.array(seq_cfg["norm_mean"], dtype=np.float32).reshape(1, -1, 1),
+                        norm_std=np.array(seq_cfg["norm_std"], dtype=np.float32).reshape(1, -1, 1),
+                    )
+
             ex = str(meta.get("exercise", manifest_path.stem.split("_")[0]))
+            effective_type = "hybrid_lgbm_1dcnn_onnx" if seq_entry is not None else "multilabel_lightgbm_onnx"
             bundle_meta = {
                 "engine": "onnx",
-                "model_type": "multilabel_lightgbm_onnx",
+                "model_type": effective_type,
                 "dataset": meta.get("dataset", "AI-Hub #231"),
                 "exercise": ex,
                 "aihub_exercise_name": meta.get("aihub_exercise_name", ex),
@@ -120,6 +151,7 @@ class PostureAnalyzer:
                     {
                         "condition": c["condition"],
                         "code": c["code"],
+                        "cnn_weight": c.get("cnn_weight", 0.0),
                         "val_clip_f1": c.get("metrics", {}).get("val_clip_f1"),
                     }
                     for c in meta["conditions"]
@@ -134,6 +166,7 @@ class PostureAnalyzer:
                 feature_names=list(meta.get("features", SQUAT_FEATURE_NAMES)),
                 condition_models=loaded_entries,
                 meta=bundle_meta,
+                seq_model=seq_entry,
             )
         except Exception as exc:
             logger.warning("Failed to load multi-label manifest %s: %s", manifest_path, exc)
@@ -293,9 +326,36 @@ class PostureAnalyzer:
         errors: List[PostureError] = []
         confidences: List[float] = []
 
+        # Run 16-frame Temporal 1D-CNN ONNX if bundled and at least 4 frames are buffered
+        cnn_probs: Optional[np.ndarray] = None
+        if bundle.seq_model is not None:
+            fhist = state.feature_history.setdefault(
+                bundle.exercise, deque(maxlen=bundle.seq_model.seq_len)
+            )
+            fhist.append(vec[0].copy())
+            if len(fhist) >= 4:
+                arr = np.stack(list(fhist), axis=0).astype(np.float32)  # (L, F)
+                if len(arr) != bundle.seq_model.seq_len:
+                    sidx = np.linspace(0, len(arr) - 1, bundle.seq_model.seq_len).round().astype(int)
+                    arr = arr[sidx]
+                delta = np.diff(arr, axis=0, prepend=arr[:1])
+                seq_x = np.concatenate([arr, delta], axis=1).T[np.newaxis, :, :]  # (1, 2*F, T)
+                seq_x = ((seq_x - bundle.seq_model.norm_mean) / bundle.seq_model.norm_std).astype(np.float32)
+                logits = bundle.seq_model.session.run(None, {bundle.seq_model.input_name: seq_x})[0][0]
+                cnn_probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
+
         for entry in bundle.condition_models:
             outputs = entry.session.run(None, {entry.input_name: vec})
-            raw_prob_ok = self._extract_prob_positive(outputs)
+            lgbm_prob_ok = self._extract_prob_positive(outputs)
+
+            # Soft-voting blend between LightGBM (single-frame) and 1D-CNN (16-frame temporal)
+            if cnn_probs is not None and entry.cnn_weight > 0.0 and 0 <= entry.cnn_index < len(cnn_probs):
+                raw_prob_ok = float(
+                    entry.cnn_weight * float(cnn_probs[entry.cnn_index])
+                    + (1.0 - entry.cnn_weight) * lgbm_prob_ok
+                )
+            else:
+                raw_prob_ok = lgbm_prob_ok
 
             hist = state.prob_history.setdefault(f"{bundle.exercise}:{entry.slug}", deque(maxlen=5))
             hist.append(raw_prob_ok)
