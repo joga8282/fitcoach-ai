@@ -55,6 +55,9 @@ class ConditionModelEntry:
     cnn_index: int = -1
     cnn2d_weight: float = 0.0
     cnn2d_index: int = -1
+    bigru_weight: float = 0.0
+    bigru_index: int = -1
+    lgbm_weight: Optional[float] = None
 
 
 @dataclass
@@ -77,6 +80,13 @@ class Cnn2DModelEntry:
 
 
 @dataclass
+class BiGRUModelEntry:
+    session: object
+    input_name: str
+    seq_len: int
+
+
+@dataclass
 class ExerciseModelBundle:
     exercise: str
     aihub_exercise_name: str
@@ -86,6 +96,7 @@ class ExerciseModelBundle:
     meta: Dict
     seq_model: Optional[SequenceModelEntry] = None
     cnn2d_model: Optional[Cnn2DModelEntry] = None
+    bigru_model: Optional[BiGRUModelEntry] = None
 
 
 class PostureAnalyzer:
@@ -114,7 +125,12 @@ class PostureAnalyzer:
             return None
         try:
             meta = json.loads(manifest_path.read_text(encoding="utf-8"))
-            valid_types = ("multilabel_lightgbm_onnx", "hybrid_lgbm_1dcnn_onnx", "hybrid_lgbm_2dcnn_onnx")
+            valid_types = (
+                "multilabel_lightgbm_onnx",
+                "hybrid_lgbm_1dcnn_onnx",
+                "hybrid_lgbm_2dcnn_onnx",
+                "super_ensemble_2dcnn_bigru_lgbm_onnx",
+            )
             if meta.get("model_type") not in valid_types or not meta.get("conditions"):
                 return None
 
@@ -138,6 +154,11 @@ class PostureAnalyzer:
                         cnn_index=int(cond.get("cnn_index", idx)),
                         cnn2d_weight=float(cond.get("cnn2d_weight", 0.0)),
                         cnn2d_index=int(cond.get("cnn2d_index", idx)),
+                        bigru_weight=float(cond.get("bigru_weight", 0.0)),
+                        bigru_index=int(cond.get("bigru_index", idx)),
+                        lgbm_weight=(
+                            float(cond["lgbm_weight"]) if "lgbm_weight" in cond and cond["lgbm_weight"] is not None else None
+                        ),
                     )
                 )
 
@@ -170,8 +191,22 @@ class PostureAnalyzer:
                         norm_std=np.array(c2d_cfg["norm_std"], dtype=np.float32).reshape(1, 4, 1, 1),
                     )
 
+            bigru_entry: Optional[BiGRUModelEntry] = None
+            gru_cfg = meta.get("bigru_model")
+            if isinstance(gru_cfg, dict) and gru_cfg.get("onnx_file"):
+                gru_onnx = manifest_path.parent / gru_cfg["onnx_file"]
+                if gru_onnx.exists():
+                    gru_sess = ort.InferenceSession(str(gru_onnx), providers=["CPUExecutionProvider"])
+                    bigru_entry = BiGRUModelEntry(
+                        session=gru_sess,
+                        input_name=gru_sess.get_inputs()[0].name,
+                        seq_len=int(gru_cfg.get("seq_len", 16)),
+                    )
+
             ex = str(meta.get("exercise", manifest_path.stem.split("_")[0]))
-            if cnn2d_entry is not None:
+            if cnn2d_entry is not None and bigru_entry is not None:
+                effective_type = "super_ensemble_2dcnn_bigru_lgbm_onnx"
+            elif cnn2d_entry is not None:
                 effective_type = "hybrid_lgbm_2dcnn_onnx"
             elif seq_entry is not None:
                 effective_type = "hybrid_lgbm_1dcnn_onnx"
@@ -191,6 +226,7 @@ class PostureAnalyzer:
                         "condition": c["condition"],
                         "code": c["code"],
                         "cnn2d_weight": c.get("cnn2d_weight", 0.0),
+                        "bigru_weight": c.get("bigru_weight", 0.0),
                         "val_clip_f1": c.get("metrics", {}).get("val_clip_f1"),
                     }
                     for c in meta["conditions"]
@@ -207,6 +243,7 @@ class PostureAnalyzer:
                 meta=bundle_meta,
                 seq_model=seq_entry,
                 cnn2d_model=cnn2d_entry,
+                bigru_model=bigru_entry,
             )
         except Exception as exc:
             logger.warning("Failed to load multi-label manifest %s: %s", manifest_path, exc)
@@ -367,8 +404,9 @@ class PostureAnalyzer:
         errors: List[PostureError] = []
         confidences: List[float] = []
 
-        # 1. Run 2D-CNN (4x17x16 raw skeleton spatio-temporal map) if promoted
+        # 1. Run 2D-CNN (4x17x16 raw skeleton spatio-temporal map) + optional BiGRU-v2 (1x16x68)
         cnn2d_probs: Optional[np.ndarray] = None
+        bigru_probs: Optional[np.ndarray] = None
         if bundle.cnn2d_model is not None and joint_map_17 is not None:
             jhist = state.joint2d_history.setdefault(
                 bundle.exercise, deque(maxlen=bundle.cnn2d_model.seq_len)
@@ -387,6 +425,11 @@ class PostureAnalyzer:
                 img2d = ((img2d - bundle.cnn2d_model.norm_mean) / bundle.cnn2d_model.norm_std).astype(np.float32)
                 logits2d = bundle.cnn2d_model.session.run(None, {bundle.cnn2d_model.input_name: img2d})[0][0]
                 cnn2d_probs = 1.0 / (1.0 + np.exp(-np.clip(logits2d, -30.0, 30.0)))
+
+                if bundle.bigru_model is not None:
+                    gru_x = img2d.transpose(0, 3, 1, 2).reshape(1, bundle.bigru_model.seq_len, -1).astype(np.float32)
+                    logits_gru = bundle.bigru_model.session.run(None, {bundle.bigru_model.input_name: gru_x})[0][0]
+                    bigru_probs = 1.0 / (1.0 + np.exp(-np.clip(logits_gru, -30.0, 30.0)))
 
         # 2. Fallback 1D-CNN (16-frame feature sequence) if no 2D-CNN
         cnn_probs: Optional[np.ndarray] = None
@@ -410,7 +453,14 @@ class PostureAnalyzer:
             outputs = entry.session.run(None, {entry.input_name: vec})
             lgbm_prob_ok = self._extract_prob_positive(outputs)
 
-            if cnn2d_probs is not None and entry.cnn2d_weight > 0.0 and 0 <= entry.cnn2d_index < len(cnn2d_probs):
+            if cnn2d_probs is not None and bigru_probs is not None and (entry.cnn2d_weight > 0.0 or entry.bigru_weight > 0.0):
+                w2 = entry.cnn2d_weight
+                wg = entry.bigru_weight
+                wl = entry.lgbm_weight if entry.lgbm_weight is not None else max(0.0, 1.0 - w2 - wg)
+                p2 = float(cnn2d_probs[entry.cnn2d_index]) if 0 <= entry.cnn2d_index < len(cnn2d_probs) else lgbm_prob_ok
+                pg = float(bigru_probs[entry.bigru_index]) if 0 <= entry.bigru_index < len(bigru_probs) else lgbm_prob_ok
+                raw_prob_ok = float(w2 * p2 + wg * pg + wl * lgbm_prob_ok)
+            elif cnn2d_probs is not None and entry.cnn2d_weight > 0.0 and 0 <= entry.cnn2d_index < len(cnn2d_probs):
                 raw_prob_ok = float(
                     entry.cnn2d_weight * float(cnn2d_probs[entry.cnn2d_index])
                     + (1.0 - entry.cnn2d_weight) * lgbm_prob_ok

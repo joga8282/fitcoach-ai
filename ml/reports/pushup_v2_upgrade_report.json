@@ -1,0 +1,100 @@
+{
+  "exercise": "pushup",
+  "train_samples": 16610,
+  "val_clips_pure_pushup": 224,
+  "prev_serving_f1": 0.7895,
+  "bone_2dcnn_v2_f1": 0.7631,
+  "bigru_v2_f1": 0.8089,
+  "hybrid_2d_v2_lgbm_f1": 0.7972,
+  "super_3model_ens_f1": 0.8301,
+  "super_3model_ens_auc": 0.9018,
+  "norm_mean": [
+    -2.629300110967847e-09,
+    0.35187268257141113,
+    1.5620439663965868e-10,
+    0.009957694448530674
+  ],
+  "norm_std": [
+    5.74798583984375,
+    4.587195873260498,
+    6.793525695800781,
+    5.277553558349609
+  ],
+  "conditions": [
+    {
+      "condition": "가슴의 충분한 이동",
+      "slug": "chest_depth",
+      "f1_2d_v2": 0.8657,
+      "f1_bigru_v2": 0.875,
+      "f1_2d_v2_lgbm": 0.8705,
+      "w_2d_lgbm": 0.6,
+      "f1_3model_ens": 0.8973,
+      "auc_3model_ens": 0.9315,
+      "weights_2d_gru_lgbm": [
+        0.2,
+        0.8,
+        0.0
+      ]
+    },
+    {
+      "condition": "고개 젖힘/숙임 여부",
+      "slug": "head_neutral",
+      "f1_2d_v2": 0.7087,
+      "f1_bigru_v2": 0.7898,
+      "f1_2d_v2_lgbm": 0.7961,
+      "w_2d_lgbm": 0.0,
+      "f1_3model_ens": 0.7989,
+      "auc_3model_ens": 0.9324,
+      "weights_2d_gru_lgbm": [
+        0.0,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "condition": "손의 위치 가슴 중앙 여부",
+      "slug": "hand_position",
+      "f1_2d_v2": 0.8324,
+      "f1_bigru_v2": 0.866,
+      "f1_2d_v2_lgbm": 0.8467,
+      "w_2d_lgbm": 0.3,
+      "f1_3model_ens": 0.8703,
+      "auc_3model_ens": 0.9281,
+      "weights_2d_gru_lgbm": [
+        0.4,
+        0.6,
+        0.0
+      ]
+    },
+    {
+      "condition": "이완시 팔꿈치 90도",
+      "slug": "elbow_90",
+      "f1_2d_v2": 0.7857,
+      "f1_bigru_v2": 0.7684,
+      "f1_2d_v2_lgbm": 0.7946,
+      "w_2d_lgbm": 0.8,
+      "f1_3model_ens": 0.8249,
+      "auc_3model_ens": 0.8783,
+      "weights_2d_gru_lgbm": [
+        0.6,
+        0.4,
+        0.0
+      ]
+    },
+    {
+      "condition": "척추의 중립",
+      "slug": "spine_neutral",
+      "f1_2d_v2": 0.6229,
+      "f1_bigru_v2": 0.7455,
+      "f1_2d_v2_lgbm": 0.6779,
+      "w_2d_lgbm": 0.0,
+      "f1_3model_ens": 0.7589,
+      "auc_3model_ens": 0.8386,
+      "weights_2d_gru_lgbm": [
+        0.0,
+        0.5,
+        0.5
+      ]
+    }
+  ]
+}
